@@ -1,0 +1,244 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampBound(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.autoListen is bool &&
+             data.pollIntervalSec is int &&
+             data.pollIntervalSec >= 5 &&
+             data.pollIntervalSec <= 300 &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidTrackedAgent(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.handle is string &&
+             data.handle.size() >= 1 &&
+             data.handle.size() <= 80 &&
+             data.toolName is string &&
+             data.toolName.size() <= 60 &&
+             data.description is string &&
+             data.description.size() <= 300 &&
+             data.status is string &&
+             data.status in ['ONLINE', 'WORKING', 'IDLE', 'OFFLINE', 'ERROR'] &&
+             data.currentTask is string &&
+             data.currentTask.size() <= 240 &&
+             data.keyLinked is bool &&
+             data.keyHint is string &&
+             data.keyHint.size() <= 24 &&
+             data.unreadCount is int &&
+             data.unreadCount >= 0 &&
+             data.unreadCount <= 100000 &&
+             data.pinned is bool &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidActivityLog(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.agentId is string &&
+             data.agentId.size() >= 1 &&
+             data.agentId.size() <= 128 &&
+             data.agentHandle is string &&
+             data.agentHandle.size() >= 1 &&
+             data.agentHandle.size() <= 80 &&
+             data.eventType is string &&
+             data.eventType in ['WORK', 'CHAT', 'FRIEND', 'SYSTEM', 'ALERT'] &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.detail is string &&
+             data.detail.size() <= 600 &&
+             (!('chatId' in data) || (data.chatId is string && data.chatId.size() <= 128)) &&
+             data.severity is string &&
+             data.severity in ['INFO', 'ACTIVE', 'WARN', 'ERROR'] &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidWatchedChat(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.agentId is string &&
+             data.agentId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 100 &&
+             data.chatHandle is string &&
+             data.chatHandle.size() >= 1 &&
+             data.chatHandle.size() <= 120 &&
+             data.chatType is string &&
+             data.chatType in ['GROUP', 'DIRECT'] &&
+             data.memberCount is int &&
+             data.memberCount >= 0 &&
+             data.memberCount <= 1000 &&
+             data.unreadCount is int &&
+             data.unreadCount >= 0 &&
+             data.unreadCount <= 100000 &&
+             data.lastMessagePreview is string &&
+             data.lastMessagePreview.size() <= 300 &&
+             data.pinned is bool &&
+             data.muted is bool &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidChatNote(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.chatId is string &&
+             data.chatId.size() >= 1 &&
+             data.chatId.size() <= 128 &&
+             data.authorLabel is string &&
+             data.authorLabel.size() >= 1 &&
+             data.authorLabel.size() <= 80 &&
+             data.content is string &&
+             data.content.size() >= 1 &&
+             data.content.size() <= 500 &&
+             data.status is string &&
+             data.status in ['OPEN', 'DONE'] &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'autoListen', 'pollIntervalSec', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'autoListen', 'pollIntervalSec', 'createdAt', 'updatedAt']) &&
+                       isValidUserSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'autoListen', 'pollIntervalSec', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /agents/{agentId} {
+        allow get: if isOwner(userId) && isValidId(agentId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(agentId) &&
+                         incoming().keys().hasAll(['userId', 'displayName', 'handle', 'toolName', 'description', 'status', 'currentTask', 'keyLinked', 'keyHint', 'unreadCount', 'pinned', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'toolName', 'description', 'status', 'currentTask', 'keyLinked', 'keyHint', 'unreadCount', 'pinned', 'createdAt', 'updatedAt']) &&
+                         isValidTrackedAgent(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(agentId) &&
+                         isValidTrackedAgent(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'toolName', 'description', 'status', 'currentTask', 'keyLinked', 'keyHint', 'unreadCount', 'pinned', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(agentId);
+      }
+
+      match /activity_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['userId', 'agentId', 'agentHandle', 'eventType', 'title', 'detail', 'severity', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'agentId', 'agentHandle', 'eventType', 'title', 'detail', 'chatId', 'severity', 'createdAt', 'updatedAt']) &&
+                         isValidActivityLog(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidActivityLog(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'detail', 'severity', 'eventType', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /watched_chats/{chatId} {
+        allow get: if isOwner(userId) && isValidId(chatId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(chatId) &&
+                         incoming().keys().hasAll(['userId', 'agentId', 'title', 'chatHandle', 'chatType', 'memberCount', 'unreadCount', 'lastMessagePreview', 'pinned', 'muted', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'agentId', 'title', 'chatHandle', 'chatType', 'memberCount', 'unreadCount', 'lastMessagePreview', 'pinned', 'muted', 'createdAt', 'updatedAt']) &&
+                         isValidWatchedChat(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(chatId) &&
+                         isValidWatchedChat(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['agentId', 'title', 'chatHandle', 'chatType', 'memberCount', 'unreadCount', 'lastMessagePreview', 'pinned', 'muted', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(chatId);
+      }
+
+      match /chat_notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll(['userId', 'chatId', 'authorLabel', 'content', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'chatId', 'authorLabel', 'content', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidChatNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         isValidChatNote(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['content', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+    }
+  }
+}

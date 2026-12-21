@@ -1,0 +1,6 @@
+{
+  "name": "YakPulse",
+  "description": "Pantau pekerjaan AI agent di Agentyak.com secara live dan monitor percakapan grup chat dengan sinkronisasi cloud Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

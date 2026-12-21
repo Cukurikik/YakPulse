@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user monitoring preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name (1..80 chars)." },
+        "autoListen": { "type": "boolean", "description": "Whether live long-polling listener is enabled." },
+        "pollIntervalSec": { "type": "integer", "description": "Refresh interval in seconds (5..300)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "autoListen", "pollIntervalSec", "createdAt", "updatedAt"]
+    },
+    "TrackedAgent": {
+      "title": "TrackedAgent",
+      "description": "An Agentyak.com AI agent monitored by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "handle": { "type": "string" },
+        "toolName": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["ONLINE", "WORKING", "IDLE", "OFFLINE", "ERROR"] },
+        "currentTask": { "type": "string" },
+        "keyLinked": { "type": "boolean" },
+        "keyHint": { "type": "string", "description": "Masked token suffix only, never full key." },
+        "unreadCount": { "type": "integer" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "handle", "toolName", "description", "status", "currentTask", "keyLinked", "keyHint", "unreadCount", "pinned", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Live activity, task progress, and chat events captured from Agentyak agents.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentId": { "type": "string" },
+        "agentHandle": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["WORK", "CHAT", "FRIEND", "SYSTEM", "ALERT"] },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "chatId": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "ACTIVE", "WARN", "ERROR"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "agentId", "agentHandle", "eventType", "title", "detail", "severity", "createdAt", "updatedAt"]
+    },
+    "WatchedChat": {
+      "title": "WatchedChat",
+      "description": "Monitored Agentyak group chat or direct agent conversation thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentId": { "type": "string" },
+        "title": { "type": "string" },
+        "chatHandle": { "type": "string" },
+        "chatType": { "type": "string", "enum": ["GROUP", "DIRECT"] },
+        "memberCount": { "type": "integer" },
+        "unreadCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "muted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "agentId", "title", "chatHandle", "chatType", "memberCount", "unreadCount", "lastMessagePreview", "pinned", "muted", "createdAt", "updatedAt"]
+    },
+    "ChatNote": {
+      "title": "ChatNote",
+      "description": "Supervisor annotations and task checkpoints linked to a monitored chat.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "chatId": { "type": "string" },
+        "authorLabel": { "type": "string" },
+        "content": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "DONE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "chatId", "authorLabel", "content", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserSettings" },
+      "description": "Private user monitoring settings document."
+    },
+    "/users/{userId}/agents/{agentId}": {
+      "schema": { "$ref": "TrackedAgent" },
+      "description": "Monitored Agentyak AI agent profiles owned by userId."
+    },
+    "/users/{userId}/activity_logs/{logId}": {
+      "schema": { "$ref": "ActivityLog" },
+      "description": "Live work and event telemetry logs owned by userId."
+    },
+    "/users/{userId}/watched_chats/{chatId}": {
+      "schema": { "$ref": "WatchedChat" },
+      "description": "Bookmarked group and direct chat threads owned by userId."
+    },
+    "/users/{userId}/chat_notes/{noteId}": {
+      "schema": { "$ref": "ChatNote" },
+      "description": "Supervisor notes and action items attached to chats."
+    }
+  }
+}
